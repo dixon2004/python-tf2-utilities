@@ -1,7 +1,10 @@
 import time
+import logging
 from threading import Thread
 
 from tf2utilities.schema import Schema
+
+logger = logging.getLogger(__name__)
 
 
 class TF2:
@@ -28,8 +31,8 @@ class TF2:
         self.schema = None
         self.lite = lite
 
+        self.get_schema()
         if self.auto_update: Thread(target=self.updater, daemon=True).start()
-        if self.schema is None: self.get_schema()
 
 
     def updater(self) -> None:
@@ -37,8 +40,11 @@ class TF2:
         Starts the schema updater.
         """
         while True:
-            self.get_schema()
             time.sleep(self.update_time)
+            try:
+                self.get_schema()
+            except Exception:
+                logger.exception("Schema update failed, keeping the old schema.")
 
 
     def get_schema(self) -> None:

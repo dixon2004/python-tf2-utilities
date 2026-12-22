@@ -1,3 +1,4 @@
+import re
 import time
 
 import msgspec
@@ -25,7 +26,7 @@ def web_request(http_method: str, method: str, version: str, input: dict) -> dic
         raise Exception('Unknown Steam API http method.')
 
     last_error = None
-    for _ in range(max_retries):
+    for attempt in range(max_retries):
         try:
             response = requests.get(f'{url}/{face}/{method}/{version}', params=input, timeout=10)
             response.raise_for_status()
@@ -37,7 +38,8 @@ def web_request(http_method: str, method: str, version: str, input: dict) -> dic
             return result
         except Exception as error:
             last_error = error
-            time.sleep(1)
-            continue
 
-    raise Exception(f'Steam API request to {method}/{version} failed after {max_retries} retries.') from last_error
+        if attempt < max_retries - 1: time.sleep(1)
+
+    reason = re.sub(r'([?&]key=)[^&\s]+', r'\1***', f'{type(last_error).__name__}: {last_error}')
+    raise Exception(f'Steam API request to {method}/{version} failed after {max_retries} retries. {reason}')
