@@ -470,7 +470,14 @@ class Schema:
                     item["quality"] = quality_id
                     break
 
-        for effect, effect_id in self._effects_lower:
+        effects = []
+        if not self._is_item_name(name) and "chemistry set" not in name:
+            effects = [(effect, effect_id) for effect, effect_id in self._effects_lower if effect in name]
+            effects = [
+                (effect, effect_id) for effect, effect_id in effects
+                if name.startswith(effect + " ") and self._is_item_name(name[len(effect):])
+            ] or effects
+        for effect, effect_id in effects:
             if effect == "stardust" and "starduster" in name:
                 sub = name.replace("stardust", "").strip()
                 if "starduster" not in sub:
@@ -673,7 +680,7 @@ class Schema:
                     break
 
         else:
-            name = name.replace(" series ", "").replace(" series#", " #")
+            name = name.replace(" series ", " ").replace(" series#", " #")
             if "salvaged mann co. supply crate #" in name:
                 item["crateseries"] = int(name[32:])
                 item["defindex"] = 5068
@@ -762,6 +769,23 @@ class Schema:
             dict: The item object.
         """
         return self._items_by_item_name.get(remove_the(remove_accents(name.lower())))
+
+
+    def _is_item_name(self, name: str) -> bool:
+        """
+        Checks if a name is exactly an item's name, ignoring its paint and craft number.
+
+        Args:
+            name (str): The lowercase name.
+
+        Returns:
+            bool: True if it is exactly an item's name, False otherwise.
+        """
+        name, _, paint = name.partition("(paint: ")
+        name = (name + paint.partition(")")[2]).strip()
+        if self.get_item_by_item_name(name): return True
+        name, separator, number = name.rpartition("#")
+        return bool(separator) and number.strip().isdigit() and self.get_item_by_item_name(name.strip()) is not None
 
 
     def get_item_by_sku(self, sku: str) -> dict:
@@ -993,6 +1017,7 @@ class Schema:
 
         parts_to_exclude = {
             'Ubers',
+            'Übers',
             'Kill Assists',
             'Sentry Kills',
             'Sodden Victims',
@@ -1288,7 +1313,8 @@ class Schema:
 
         if item_class == "supply_crate":
             series = self.crate_series_list.get(str(item["defindex"]))
-            if series is not None: item["crateseries"] = series
+            has_own_series = item["defindex"] in {5022, 5041, 5045, 5068} and item.get("crateseries")
+            if series is not None and not has_own_series: item["crateseries"] = series
 
         if item.get("effect") is not None:
             if item.get("quality") == 11 and item.get("paintkit") is None:
@@ -1397,19 +1423,19 @@ class Schema:
         def have_other_attribute_for_crate_or_case() -> bool:
             """Returns True if the item carries any attribute a plain crate/case never has."""
             return (
-                item["quality"] != 6 or
-                item["killstreak"] != 0 or
-                item["australium"] is not False or
-                item["effect"] is not None or
-                item["festive"] is not False or
-                item["paintkit"] is not None or
-                item["wear"] is not None or
-                item["quality2"] is not None or
-                item["craftnumber"] is not None or
-                item["target"] is not None or
-                item["output"] is not None or
-                item["outputQuality"] is not None or
-                item["paint"] is not None
+                item.get("quality") != 6 or
+                item.get("killstreak", 0) != 0 or
+                item.get("australium", False) is not False or
+                item.get("effect") is not None or
+                item.get("festive", False) is not False or
+                item.get("paintkit") is not None or
+                item.get("wear") is not None or
+                item.get("quality2") is not None or
+                item.get("craftnumber") is not None or
+                item.get("target") is not None or
+                item.get("output") is not None or
+                item.get("outputQuality") is not None or
+                item.get("paint") is not None
             )
         if schema_item["item_class"] == "supply_crate" and item.get("crateseries") is None:
             if item["defindex"] not in {5739, 5760, 5737, 5738}:
@@ -1433,7 +1459,7 @@ class Schema:
                     # if item["crateseries"] is not included in the crate_series_list, does not exist.
                     return False
                 # Check for specific crates/cases
-                if item["crateseries"] != self.crate_series_list[item["defindex"]]: return False
+                if item["crateseries"] != self.crate_series_list.get(str(item["defindex"])): return False
             elif not (
                 (item["crateseries"] in {1, 3, 7, 12, 13, 18, 19, 23, 26, 31, 34, 39, 43, 47, 54, 57, 75} and item["defindex"] == 5022) or
                 (item["crateseries"] in {2, 4, 8, 11, 14, 17, 20, 24, 27, 32, 37, 42, 44, 49, 56, 71, 76} and item["defindex"] == 5041) or
